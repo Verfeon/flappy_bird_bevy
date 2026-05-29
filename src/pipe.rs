@@ -2,6 +2,7 @@ use bevy::{
     prelude::*
 };
 use crate::*;
+use crate::menu::GameState;
 
 const PIPE_SIZE: Vec2 = Vec2::new(32., CANVAS_SIZE.y);
 
@@ -42,7 +43,7 @@ impl Plugin for PipePlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(PipeSpeedMultiplier(1.0));
         app.init_resource::<PipeSpawnTimer>();
-        app.add_systems(FixedUpdate, (despawn_pipes, shift_pipes_to_the_left, spawn_pipes, move_pipes_vertically));
+        app.add_systems(FixedUpdate, (despawn_pipes, shift_pipes_to_the_left, spawn_pipes, move_pipes_vertically).run_if(in_state(GameState::Playing)));
         app.add_observer(reset_speed_multiplier_on_end_game);
     }
 }

@@ -19,16 +19,21 @@ use flappy_bird::*;
 use flappy_bird::pipe::*;
 use flappy_bird::player::*;
 use flappy_bird::score::*;
+use flappy_bird::menu::*;
 
 
 #[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
-pub struct BackgroundMaterial {
+pub struct MovingBackgroundMaterial {
     #[texture(0)]
     #[sampler(1)]
-    pub color_texture: Handle<Image>
+    pub color_texture: Handle<Image>,
+    #[uniform(2)]
+    pub enabled: u32,
+    #[uniform(3)]
+    pub time: f32
 }
 
-impl Material2d for BackgroundMaterial {
+impl Material2d for MovingBackgroundMaterial {
     fn fragment_shader() -> ShaderRef {
         "background.wgsl".into()
     }
@@ -37,20 +42,23 @@ impl Material2d for BackgroundMaterial {
 fn main() -> AppExit {
     App::new()
     .add_plugins(DefaultPlugins)
-    .add_plugins((PlayerPlugin, PipePlugin, ScorePlugin, Material2dPlugin::<BackgroundMaterial>::default()))
+    .add_plugins((MenuPlugin, PlayerPlugin, PipePlugin, ScorePlugin, Material2dPlugin::<MovingBackgroundMaterial>::default()))
     .add_systems(Startup, startup)
-    .add_systems(FixedUpdate, (check_collisions).chain())
+    .add_systems(OnEnter(GameState::Playing), enable_background_movement)
+    .add_systems(OnExit(GameState::Playing), cleanup_game)
+    .add_systems(Update, (update_material_time).run_if(in_state(GameState::Playing)))
+    .add_systems(FixedUpdate, (check_collisions).run_if(in_state(GameState::Playing)))
     .run()
 }
 
 fn startup(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
-    mut config_store: ResMut<GizmoConfigStore>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<BackgroundMaterial>>
+    mut materials: ResMut<Assets<MovingBackgroundMaterial>>,
+    mut gizmo_config: ResMut<GizmoConfigStore>
 ) {
-    let (config, _) = config_store
+    let (config, _) = gizmo_config
         .config_mut::<DefaultGizmoConfigGroup>();
     config.enabled = false;
 
@@ -70,7 +78,7 @@ fn startup(
             CANVAS_SIZE.x,
             CANVAS_SIZE.x
         ))),
-        MeshMaterial2d(materials.add(BackgroundMaterial {
+        MeshMaterial2d(materials.add(MovingBackgroundMaterial {
             color_texture: asset_server.load_with_settings(
                 "background_color_grass.png",
                 |settings: &mut ImageLoaderSettings| {
@@ -81,10 +89,45 @@ fn startup(
                             ImageAddressMode::Repeat
                         );
                 }
-            )
+            ),
+            enabled: 0,
+            time: 0.
         })),
         Transform::default()
     ));
+}
+
+fn enable_background_movement(
+    mut materials: ResMut<Assets<MovingBackgroundMaterial>>,
+    background: Single<&MeshMaterial2d<MovingBackgroundMaterial>>
+) {
+    if let Some(material) = materials.get_mut(&background.0) {
+        material.enabled = 1;
+    }
+}
+
+fn update_material_time(
+    mut materials: ResMut<Assets<MovingBackgroundMaterial>>,
+    background: Single<&MeshMaterial2d<MovingBackgroundMaterial>>, 
+    time: Res<Time>
+) {
+    if let Some(material) = materials.get_mut(&background.0) {
+        material.time += time.delta_secs();
+    }
+
+}
+
+fn cleanup_game(
+    mut commands: Commands,
+    pipes: Query<Entity, With<Pipe>>,
+    players: Query<Entity, With<Player>>,
+) {
+    for pipe in pipes.iter() {
+        commands.entity(pipe).despawn();
+    }
+    for player in players.iter() {
+        commands.entity(player).despawn();
+    }
 }
 
 fn check_collisions(

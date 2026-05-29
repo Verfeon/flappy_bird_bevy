@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 use crate::*;
+use crate::menu::GameState;
 
 pub const PLAYER_SIZE: f32 = 25.;
 const JUMP_FORCE: f32 = 250.;
@@ -21,9 +22,9 @@ pub struct PlayerPlugin;
 
 impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, load_player_sprite);
-        app.add_systems(Update, (controls, enforce_bird_direction));
-        app.add_systems(FixedUpdate, (gravity, check_in_bounds));
+        app.add_systems(OnEnter(GameState::Playing), load_player_sprite);
+        app.add_systems(Update, (controls, enforce_bird_direction).run_if(in_state(GameState::Playing)));
+        app.add_systems(FixedUpdate, (gravity, check_in_bounds).run_if(in_state(GameState::Playing)));
         app.add_observer(respawn_on_endgame);
         app.add_observer(jump);
     }

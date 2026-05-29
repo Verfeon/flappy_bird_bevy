@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 use crate::*;
+use crate::menu::GameState;
 
 #[derive(Resource, Default)]
 pub struct Score(pub u32);
@@ -15,8 +16,8 @@ pub struct ScorePlugin;
 impl Plugin for ScorePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Score>();
-        app.add_systems(Startup, spawn_score_text);
-        app.add_systems(Update, score_update.run_if(resource_changed::<Score>));
+        app.add_systems(OnEnter(GameState::Playing), spawn_score_text);
+        app.add_systems(Update, score_update.run_if(resource_changed::<Score>).run_if(in_state(GameState::Playing)));
         app.add_observer(reset_on_endgame);
         app.add_observer(increment_on_score_point);
     }
