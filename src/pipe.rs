@@ -1,14 +1,29 @@
 use bevy::{
-    prelude::*, time::common_conditions::on_timer
+    prelude::*
 };
-use std::time::Duration;
 use crate::*;
 
 const PIPE_SIZE: Vec2 = Vec2::new(32., CANVAS_SIZE.y);
 
 const GAP_SIZE: f32 = 100.;
+const BASE_SPAWN_INTERVAL_IN_SECONDS: f32 = 1.5;
+
+#[derive(Resource, Default)]
+struct PipeSpeedMultiplier(pub f32);
+
+#[derive(Resource, Default)]
+struct PipeSpawnTimer(pub f32);
+
+#[derive(Component, Default)]
+pub struct PipeOscillation {
+    enabled: bool,
+    center: f32,
+    amplitude: f32,
+    offset: f32
+}
 
 #[derive(Component)]
+#[require(PipeOscillation)]
 pub struct Pipe;
 
 #[derive(Component)]
@@ -20,19 +35,35 @@ pub struct PipeBottom;
 #[derive(Component)]
 pub struct PointsGate;
 
+
 pub struct PipePlugin;
 
 impl Plugin for PipePlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(FixedUpdate, (despawn_pipes, shift_pipes_to_the_left, spawn_pipes.run_if(on_timer(Duration::from_millis(1000)))));
+        app.insert_resource(PipeSpeedMultiplier(1.0));
+        app.init_resource::<PipeSpawnTimer>();
+        app.add_systems(FixedUpdate, (despawn_pipes, shift_pipes_to_the_left, spawn_pipes, move_pipes_vertically));
+        app.add_observer(reset_speed_multiplier_on_end_game);
     }
 }
 
 fn spawn_pipes(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
-    time: Res<Time>
+    time: Res<Time>,
+    speed_multiplier: Res<PipeSpeedMultiplier>,
+    mut spawn_timer: ResMut<PipeSpawnTimer>
 ) {
+    spawn_timer.0 += time.delta_secs();
+    
+    let spawn_interval = BASE_SPAWN_INTERVAL_IN_SECONDS / speed_multiplier.0;
+    
+    if spawn_timer.0 < spawn_interval {
+        return;
+    }
+    
+    spawn_timer.0 = 0.0;
+    
     let image = asset_server.load_with_settings(
         "pipe.png",
         |settings: &mut bevy::image::ImageLoaderSettings| {
@@ -52,11 +83,19 @@ fn spawn_pipes(
     let transform = Transform::from_xyz(CANVAS_SIZE.x/2., 0., 1.);
     let gap_y_position = (time.elapsed_secs() * 2.32513).sin() * CANVAS_SIZE.y/4.;
     let pipe_offset = PIPE_SIZE.y/2. + GAP_SIZE/2.;
+    let amplitude = (time.elapsed_secs()).sin() * (CANVAS_SIZE.y/4. - gap_y_position.abs());
+    let enabled = rand::random_bool((time.elapsed_secs_f64()/100.).min(1.));
 
     commands.spawn((
         transform,
         Visibility::Visible,
         Pipe,
+        PipeOscillation {
+            enabled: enabled,
+            center: transform.translation.y,
+            amplitude: amplitude,
+            offset: time.elapsed_secs()
+        },
         children![
             (
                 Sprite {
@@ -93,12 +132,16 @@ fn spawn_pipes(
     ));
 }
 
-pub fn shift_pipes_to_the_left(
+fn shift_pipes_to_the_left(
     mut pipes: Query<&mut Transform, With<Pipe>>,
-    time: Res<Time>
+    time: Res<Time>,
+    mut speed_multiplier: ResMut<PipeSpeedMultiplier>
 ) {
+    let delta_secs = time.delta_secs();
+    speed_multiplier.0 += delta_secs * 0.02;
+    
     for mut pipe in &mut pipes {
-        pipe.translation.x -= PIPE_SPEED * time.delta_secs();
+        pipe.translation.x -= PIPE_SPEED * speed_multiplier.0 * delta_secs;
     }
 }
 
@@ -111,6 +154,26 @@ fn despawn_pipes(
             commands.entity(entity).despawn();
         }
     }
+}
+
+fn reset_speed_multiplier_on_end_game(
+    _: On<EndGame>,
+    mut speed_multiplier: ResMut<PipeSpeedMultiplier>
+) {
+    speed_multiplier.0 = 1.0;
+}
+
+fn move_pipes_vertically(
+    mut pipes: Query<(&mut Transform, &PipeOscillation), With<Pipe>>,
+    time: Res<Time>,
+) {
+    let elapsed_secs = time.elapsed_secs();
+    for (mut transform, oscillation) in &mut pipes {
+        if oscillation.enabled {
+            transform.translation.y =  (oscillation.center + elapsed_secs + oscillation.offset).sin() * oscillation.amplitude;
+        }
+    }
+
 }
 
 #[cfg(test)]
@@ -128,6 +191,7 @@ mod tests {
     #[test]
     fn test_pipes_go_to_the_left() {
         let mut app = create_test_app();
+        app.init_resource::<PipeSpeedMultiplier>();
         app.add_systems(FixedUpdate, shift_pipes_to_the_left);
 
         let initial_x_position = 100.;

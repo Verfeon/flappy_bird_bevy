@@ -5,7 +5,8 @@ pub mod player;
 pub mod pipe;
 
 pub const CANVAS_SIZE: Vec2 = Vec2::new(480., 270.);
-pub const PIPE_SPEED: f32 = 200.;
+pub const PIPE_SPEED: f32 = 150.;
 
 #[derive(Event)]
 pub struct EndGame;
+

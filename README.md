@@ -14,11 +14,18 @@ This project starts from the tutorial’s foundations and has been **improved** 
 
 ## 🎮 Features
 
+### From the tutorial
+
 - Control the bird with the mouse or the space bar
 - Pipe generation and movement
 - Score management
 - Collision detection
 - Game reset after the end state
+
+### Added features
+
+- **Progressive difficulty** with increasing pipe speed as the game progresses
+- **Vertical pipe movement** for enhanced gameplay challenge
 
 ## 🚀 Run the project
 
