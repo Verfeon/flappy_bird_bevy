@@ -2,7 +2,7 @@ use bevy::{
     prelude::*
 };
 use crate::*;
-use crate::menu::GameState;
+use crate::GameState;
 
 const PIPE_SIZE: Vec2 = Vec2::new(32., CANVAS_SIZE.y);
 
@@ -42,9 +42,10 @@ pub struct PipePlugin;
 impl Plugin for PipePlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(PipeSpeedMultiplier(1.0));
-        app.init_resource::<PipeSpawnTimer>();
-        app.add_systems(FixedUpdate, (despawn_pipes, shift_pipes_to_the_left, spawn_pipes, move_pipes_vertically).run_if(in_state(GameState::Playing)));
-        app.add_observer(reset_speed_multiplier_on_end_game);
+        app.insert_resource(PipeSpawnTimer(BASE_SPAWN_INTERVAL_IN_SECONDS));
+        app.add_systems(FixedUpdate, (despawn_pipes, shift_pipes_to_the_left, spawn_pipes, move_pipes_vertically).run_if(in_state(GameState::Playing).or(in_state(GameState::Training))));
+        app.add_observer(reset_resources_on_end_game);
+        app.add_observer(despawn_all_pipes_on_end_game);
     }
 }
 
@@ -148,7 +149,7 @@ fn shift_pipes_to_the_left(
 
 fn despawn_pipes(
     mut commands: Commands,
-    pipes: Query<(Entity, &Transform), With<Pipe>>
+    pipes: Query<(Entity, &Transform), With<Pipe>>,
 ) {
     for (entity, transform) in pipes.iter() {
         if transform.translation.x < -(CANVAS_SIZE.x/2. + PIPE_SIZE.x) {
@@ -157,11 +158,23 @@ fn despawn_pipes(
     }
 }
 
-fn reset_speed_multiplier_on_end_game(
+fn despawn_all_pipes_on_end_game(
     _: On<EndGame>,
-    mut speed_multiplier: ResMut<PipeSpeedMultiplier>
+    mut commands: Commands,
+    pipes: Query<Entity, With<Pipe>>
+) {
+    for entity in pipes.iter() {
+        commands.entity(entity).despawn();
+    }
+}
+
+fn reset_resources_on_end_game(
+    _: On<EndGame>,
+    mut speed_multiplier: ResMut<PipeSpeedMultiplier>,
+    mut spawn_timer: ResMut<PipeSpawnTimer>
 ) {
     speed_multiplier.0 = 1.0;
+    spawn_timer.0 = BASE_SPAWN_INTERVAL_IN_SECONDS;
 }
 
 fn move_pipes_vertically(

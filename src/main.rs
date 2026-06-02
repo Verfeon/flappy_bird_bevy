@@ -20,7 +20,7 @@ use flappy_bird::pipe::*;
 use flappy_bird::player::*;
 use flappy_bird::score::*;
 use flappy_bird::menu::*;
-
+use flappy_bird::ai::training::*;
 
 #[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
 pub struct MovingBackgroundMaterial {
@@ -42,12 +42,14 @@ impl Material2d for MovingBackgroundMaterial {
 fn main() -> AppExit {
     App::new()
     .add_plugins(DefaultPlugins)
-    .add_plugins((MenuPlugin, PlayerPlugin, PipePlugin, ScorePlugin, Material2dPlugin::<MovingBackgroundMaterial>::default()))
+    .add_plugins((MenuPlugin, PlayerPlugin, PipePlugin, ScorePlugin, TrainingPlugin, Material2dPlugin::<MovingBackgroundMaterial>::default()))
     .add_systems(Startup, startup)
     .add_systems(OnEnter(GameState::Playing), enable_background_movement)
+    .add_systems(OnEnter(GameState::Training), enable_background_movement)
     .add_systems(OnExit(GameState::Playing), cleanup_game)
-    .add_systems(Update, (update_material_time).run_if(in_state(GameState::Playing)))
-    .add_systems(FixedUpdate, (check_collisions).run_if(in_state(GameState::Playing)))
+    .add_systems(OnExit(GameState::Training), cleanup_game)
+    .add_systems(Update, (update_material_time).run_if(in_state(GameState::Playing).or(in_state(GameState::Training))))
+    .add_systems(FixedUpdate, (check_collisions).run_if(in_state(GameState::Playing).or(in_state(GameState::Training))))
     .run()
 }
 
@@ -189,11 +191,22 @@ mod test {
 
         let mut app = create_test_app();
         app.insert_resource(PlayerPipeCollisionTriggered(false));
+        app.insert_resource(GameMode::Human);
         app.add_plugins((PlayerPlugin, PipePlugin, ScorePlugin));
         app.add_plugins((AssetPlugin::default(), ImagePlugin::default(), bevy::gizmos::GizmoPlugin::default(), bevy::input::InputPlugin::default()));
         app.add_systems(Update, check_collisions);
         app.add_observer(|_: On<EndGame>, mut triggered: ResMut<PlayerPipeCollisionTriggered>| {triggered.0 = true;});
         app.add_observer(|_: On<ScorePoint>| {println!("score point !");});
+
+        // Créer le Player manuellement puisque OnEnter ne se déclenche pas dans les tests
+        app.world_mut().spawn((
+            Player,
+            Transform::from_xyz(-CANVAS_SIZE.x/4., 0., 1.),
+            Sprite {
+                custom_size: Some(Vec2::splat(PLAYER_SIZE)),
+                ..default()
+            },
+        ));
 
         let pipe_offset = PLAYER_SIZE;
         app.world_mut().spawn((
